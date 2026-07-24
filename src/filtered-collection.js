@@ -62,7 +62,7 @@ var FilteredCollectionMixin = {
             var wrappedIterator = iteratee(criterion);
             matches = model => wrappedIterator(model.attributes);
         }
-        extend(this, {_underlying: underlying, criterion, matches});
+        extend(this, {_underlying: underlying, criterion, matches, modelId: underlying.modelId});
     },
 
     /**
