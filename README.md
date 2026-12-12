@@ -111,9 +111,9 @@ That being said, we tried our best to contain the damage. Only syntax and standa
 
 ## Reference
 
-- [proxy-mixin](proxy-mixin.md)
-- [filtered-collection](filtered-collection.md)
-- [mapped-collection](mapped-collection.md)
+- [proxy-mixin](doc/proxy-mixin.md)
+- [filtered-collection](doc/filtered-collection.md)
+- [mapped-collection](doc/mapped-collection.md)
 
 ## Planned features
 
