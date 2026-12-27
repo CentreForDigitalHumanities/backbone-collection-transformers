@@ -51,6 +51,7 @@ function ctorEnd(ctorArgs) {
         reset: this.proxyReset,
         change: this.proxyChange,
         sort: this.proxySort,
+        update: this.proxyUpdate,
     });
 }
 
@@ -88,8 +89,20 @@ var MappedCollectionMixin = {
             _underlying: underlying,
             convert,
             _cidMap: {},
+            _updated: false,
             cid: uniqueId(this.cidPrefix),
         });
+    },
+
+    _trackUpdate(callback) {
+        var self = this;
+        var onUpdate = function() { self._updated = true; };
+        this.once('update', onUpdate);
+        try {
+            return callback();
+        } finally {
+            this.off('update', onUpdate);
+        }
     },
 
     /**
@@ -157,7 +170,10 @@ var MappedCollectionMixin = {
             // Mapped collection is mirroring the order of the underlying
             // collection, so prevent it from sorting.
         }
-        this.add(model, options);
+        var self = this;
+        this._trackUpdate(function() {
+            self.add(model, options);
+        });
     },
 
     /**
@@ -165,7 +181,22 @@ var MappedCollectionMixin = {
      * underlying collection.
      */
     proxyRemove(model, collection, options) {
-        this.remove(model, options);
+        var self = this;
+        this._trackUpdate(function() {
+            self.remove(model, options);
+        });
+    },
+
+    /**
+     * This method is automatically invoked when the underlying collection is
+     * updated.
+     */
+    proxyUpdate(collection, options) {
+        if (this._updated) {
+            this._updated = false;
+            return;
+        }
+        this.trigger('update', this, options);
     },
 
     /**
@@ -212,13 +243,16 @@ var MappedCollectionMixin = {
             // this and to avoid a costly additional `indexOf`, we exploit the
             // fact that the `'remove'` event payload includes the index of the
             // removed model already.
+            var self = this;
             var position;
-            this.once('remove', (m, c, {index}) => position = index)
-            .remove(model);
-            // We already set the `_ucid` administration in `this.preprocess`
-            // above, so we can pass the `newConversion` straight to `super.set`
-            // without any further conversion.
-            this.add(newConversion, {at: position, convert: false});
+            this._trackUpdate(function() {
+                self.once('remove', (m, c, {index}) => position = index)
+                .remove(model);
+                // We already set the `_ucid` administration in `this.preprocess`
+                // above, so we can pass the `newConversion` straight to `super.set`
+                // without any further conversion.
+                self.add(newConversion, {at: position, convert: false});
+            });
             return;
         }
 

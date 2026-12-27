@@ -1,4 +1,4 @@
-import { extend, defaults, omit, iteratee, isFunction } from 'underscore';
+import { extend, defaults, omit, iteratee, isFunction, some, union } from 'underscore';
 import { Collection } from 'backbone';
 import { mixin } from '@uu-cdh/backbone-util';
 
@@ -27,6 +27,7 @@ function ctorEnd(ctorArgs) {
         reset: this.proxyReset,
         sort: this.proxySort,
         change: this.proxyChange,
+        update: this.proxyUpdate,
     });
 }
 
@@ -62,7 +63,18 @@ var FilteredCollectionMixin = {
             var wrappedIterator = iteratee(criterion);
             matches = model => wrappedIterator(model.attributes);
         }
-        extend(this, {_underlying: underlying, criterion, matches});
+        extend(this, {_underlying: underlying, criterion, matches, _updated: false});
+    },
+
+    _trackUpdate(callback) {
+        var self = this;
+        var onUpdate = function() { self._updated = true; };
+        this.once('update', onUpdate);
+        try {
+            return callback();
+        } finally {
+            this.off('update', onUpdate);
+        }
     },
 
     /**
@@ -70,7 +82,12 @@ var FilteredCollectionMixin = {
      * underlying collection.
      */
     proxyAdd(model, collection, options) {
-        if (this.matches(model)) this.add(model, omit(options, 'at'));
+        if (this.matches(model)) {
+            var self = this;
+            this._trackUpdate(function() {
+                self.add(model, omit(options, 'at'));
+            });
+        }
     },
 
     /**
@@ -78,7 +95,10 @@ var FilteredCollectionMixin = {
      * underlying collection.
      */
     proxyRemove(model, collection, options) {
-        this.remove(model, options);
+        var self = this;
+        this._trackUpdate(function() {
+            self.remove(model, options);
+        });
     },
 
     /**
@@ -102,10 +122,33 @@ var FilteredCollectionMixin = {
      * collection changes.
      */
     proxyChange(model, options) {
-        if (this.matches(model)) {
-            this.add(model, options);
-        } else {
-            this.remove(model, options);
+        var self = this;
+        this._trackUpdate(function() {
+            if (self.matches(model)) {
+                self.add(model, options);
+            } else {
+                self.remove(model, options);
+            }
+        });
+    },
+
+    /**
+     * This method is automatically invoked when the underlying collection is
+     * updated.
+     */
+    proxyUpdate(collection, options) {
+        if (this._updated) {
+            this._updated = false;
+            return;
+        }
+        var changes = (options && options.changes) || {};
+        var affected = union(
+            changes.added || [],
+            changes.removed || [],
+            changes.merged || []
+        );
+        if (some(affected, this.matches)) {
+            this.trigger('update', this, options);
         }
     },
 };

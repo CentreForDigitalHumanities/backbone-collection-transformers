@@ -163,6 +163,45 @@ function testFiltered(FilteredCollection, isCustom) {
         assert(spy.callCount === 0);
     });
 
+    it('replicates "update" on merge or manual trigger only when a model matches', function() {
+        filtered = new FilteredCollection(raw, m => m.has('x'));
+        filtered.on('update', spy);
+
+        // Merging a matching model triggers update once.
+        raw.set({id: 1, x: 99}, {merge: true, remove: false});
+        assert(spy.callCount === 1);
+
+        // Merging a nonmatching model does not trigger update.
+        raw.set({id: 5, a: 2}, {merge: true, remove: false});
+        assert(spy.callCount === 1);
+
+        // Manual update event replicates for matching added/removed/merged.
+        raw.trigger('update', raw, {
+            changes: {added: [raw.get(1)], removed: [], merged: []},
+        });
+        assert(spy.callCount === 2);
+
+        raw.trigger('update', raw, {
+            changes: {added: [], removed: [raw.get(2)], merged: []},
+        });
+        assert(spy.callCount === 3);
+
+        raw.trigger('update', raw, {
+            changes: {added: [], removed: [], merged: [raw.get(4)]},
+        });
+        assert(spy.callCount === 4);
+
+        // Manual update event with only nonmatching models is ignored.
+        raw.trigger('update', raw, {
+            changes: {added: [], removed: [raw.get(3)], merged: [raw.get(5)]},
+        });
+        assert(spy.callCount === 4);
+
+        // Manual update event without changes option does not throw or fire.
+        raw.trigger('update', raw, {});
+        assert(spy.callCount === 4);
+    });
+
     it('adopts models when they become matching', function() {
         filtered = new FilteredCollection(raw, m => m.has('b'));
         filtered.on('add', spy);
