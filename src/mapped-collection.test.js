@@ -351,6 +351,40 @@ describe('MappedCollection', function() {
                     assertCorrespondence.call(this);
                 });
             }
+
+            it('replicates "update" from the underlying collection without duplicating add/remove updates', function() {
+                var spy = sinon.fake();
+                this.mapped.on('update', spy);
+
+                // Adding a model should trigger exactly one update.
+                this.underlying.add({
+                    id: 4,
+                    name: 'Bertram',
+                    details: {
+                        county: 'Kent',
+                        flower: 'daisy',
+                        yearsOfService: 12,
+                    },
+                });
+                assert(spy.callCount === 1);
+
+                // Removing a model should trigger exactly one update.
+                this.underlying.remove(4);
+                assert(spy.callCount === 2);
+
+                // Merging into an existing model should trigger update.
+                var existing = this.underlying.at(0);
+                var mergePatch = _.extend({}, patch, {id: existing.id});
+                this.underlying.set(mergePatch, {merge: true, remove: false});
+                assert(spy.callCount === (returnsNewModel ? 4 : 3));
+
+                // Direct update event on the underlying collection replicates.
+                var beforeManual = spy.callCount;
+                this.underlying.trigger('update', this.underlying, {
+                    changes: {added: [], removed: [], merged: [existing]},
+                });
+                assert(spy.callCount === beforeManual + 1);
+            });
         });
     }, this);
 });
